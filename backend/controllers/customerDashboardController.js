@@ -58,15 +58,6 @@ async function applyVoucher(req, res, next) {
   }
 }
 
-async function requestReschedule(req, res, next) {
-  try {
-    const result = await customerDashboardService.requestReschedule(customerId(req), req.params.id, req.body);
-    res.json(result);
-  } catch (error) {
-    sendError(error, res, next);
-  }
-}
-
 async function getRescheduleAvailability(req, res, next) {
   try {
     const result = await customerDashboardService.getRescheduleAvailability(
@@ -74,6 +65,15 @@ async function getRescheduleAvailability(req, res, next) {
       req.params.id,
       req.query.date
     );
+    res.json(result);
+  } catch (error) {
+    sendError(error, res, next);
+  }
+}
+//customer reschedule
+async function requestReschedule(req, res, next) {
+  try {
+    const result = await customerDashboardService.requestReschedule(customerId(req), req.params.id, req.body);
     res.json(result);
   } catch (error) {
     sendError(error, res, next);

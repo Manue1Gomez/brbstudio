@@ -78,7 +78,7 @@ async function findServicesByBooking(bookingId) {
   );
   return rows;
 }
-
+// customer reschedule 
 async function findReschedulable(customerId, bookingId) {
     const [[row]] = await pool.query(
     `SELECT b.booking_id AS id,
