@@ -59,6 +59,126 @@ async function findPendingForReview() {
   return rows;
 }
 
+async function findPendingForBooking(connection, bookingId) {
+  const [[row]] = await connection.query(
+    `SELECT payment_id AS id,
+             payment_type AS type,
+             amount,
+             method,
+             reference_number AS referenceNumber,
+             proof_path AS proofUrl
+        FROM payment
+       WHERE booking_id = ? AND status = 'Pending'
+       ORDER BY submitted_at, payment_id
+       LIMIT 1
+       FOR UPDATE`,
+    [bookingId]
+  );
+  return row || null;
+}
+
+async function hasPendingPaymentForBooking(connection, bookingId) {
+  const [[row]] = await connection.query(
+    `SELECT EXISTS(
+       SELECT 1 FROM payment
+        WHERE booking_id = ? AND status = 'Pending'
+          AND proof_path IS NOT NULL
+     ) AS hasPendingPayment`,
+    [bookingId]
+  );
+  return Number(row.hasPendingPayment) === 1;
+}
+
+async function hasActivePaymentForBooking(connection, bookingId) {
+  const [[row]] = await connection.query(
+    `SELECT EXISTS(
+       SELECT 1 FROM payment
+        WHERE booking_id = ? AND status IN ('Pending', 'Verified')
+     ) AS hasActivePayment`,
+    [bookingId]
+  );
+  return Number(row.hasActivePayment) === 1;
+}
+
+async function createPendingGatewayPayment(connection, { bookingId, type, amount, idempotencyKey }) {
+  const [result] = await connection.query(
+    `INSERT INTO payment (booking_id, payment_type, amount, method, reference_number, status, submitted_at)
+     VALUES (?, ?, ?, 'GCash', ?, 'Pending', NOW())`,
+    [bookingId, type, amount, idempotencyKey]
+  );
+  return result.insertId;
+}
+
+async function updateGatewayReference(connection, id, idempotencyKey, providerPaymentId) {
+  const [result] = await connection.query(
+    `UPDATE payment
+         SET reference_number = ?
+       WHERE payment_id = ?
+         AND status = 'Pending'
+         AND reference_number = ?`,
+    [providerPaymentId, id, idempotencyKey]
+  );
+  return result.affectedRows > 0;
+}
+
+async function attachProof(connection, id, proofPath) {
+  const [result] = await connection.query(
+    `UPDATE payment
+        SET proof_path = ?
+      WHERE payment_id = ?
+        AND status = 'Pending'
+        AND proof_path IS NULL`,
+    [proofPath, id]
+  );
+  return result.affectedRows > 0;
+}
+
+async function findGatewayByReference(connection, providerPaymentId, idempotencyKey) {
+  const [[row]] = await connection.query(
+    `SELECT ${PAYMENT_FIELDS}
+        FROM payment p
+       WHERE p.reference_number IN (?, ?)
+         AND p.method = 'GCash'
+       ORDER BY (p.reference_number = ?) DESC
+       LIMIT 1
+      `,
+    [providerPaymentId, idempotencyKey || providerPaymentId, providerPaymentId]
+  );
+  return row || null;
+}
+
+async function markGatewayRejected(connection, id, providerPaymentId, reason) {
+  await connection.query(
+    `UPDATE payment
+         SET status = 'Rejected', reference_number = ?, reject_reason = ?, reviewed_at = NOW()
+       WHERE payment_id = ? AND status = 'Pending'`,
+    [providerPaymentId, reason, id]
+  );
+}
+
+async function findOutstandingBookings(statuses) {
+  const [rows] = await pool.query(
+    `SELECT b.booking_id AS id,
+            ${REFERENCE} AS reference,
+            ${CLIENT_NAME} AS customerName,
+            ${SERVICES_SUBQUERY} AS services,
+            DATE_FORMAT(b.event_date, '%Y-%m-%d') AS eventDate,
+            ${START_MINUTES} AS startMinutes,
+            ${END_MINUTES} AS endMinutes,
+            b.status AS status,
+            b.total_amount AS totalAmount,
+            b.amount_paid AS amountPaid,
+            ${PENDING_PAYMENTS_SUBQUERY} AS pendingPayments
+       FROM booking b
+       JOIN customer c ON c.customer_id = b.customer_id
+      WHERE b.status IN (?)
+        AND b.total_amount > b.amount_paid
+      ORDER BY b.event_date, b.start_time, b.booking_id`,
+    [statuses]
+  );
+  return rows;
+}
+
 async function findBookingId(connection, id) {
   const [[row]] = await connection.query('SELECT booking_id AS bookingId FROM payment WHERE payment_id = ?', [id]);
   return row ? row.bookingId : null;
@@ -70,6 +190,28 @@ async function findForUpdate(connection, id) {
     [id]
   );
   return row || null;
+}
+
+async function findById(id) {
+  const [[row]] = await pool.query(`SELECT ${PAYMENT_FIELDS} FROM payment p WHERE p.payment_id = ?`, [id]);
+  return row || null;
+}
+
+async function findByBooking(bookingId) {
+  const [rows] = await pool.query(
+    `SELECT ${PAYMENT_FIELDS} FROM payment p WHERE p.booking_id = ? ORDER BY p.submitted_at, p.payment_id`,
+    [bookingId]
+  );
+  return rows;
+}
+
+async function insertVerifiedByAdmin(connection, { bookingId, type, amount, method, note }) {
+  const [result] = await connection.query(
+    `INSERT INTO payment (booking_id, payment_type, amount, method, note, status, recorded_by, reviewed_at)
+     VALUES (?, ?, ?, ?, ?, 'Verified', 'Admin', NOW())`,
+    [bookingId, type, amount, method, note]
+  );
+  return result.insertId;
 }
 
 async function markVerified(connection, id) {
@@ -96,8 +238,20 @@ async function verifySchema() {
 
 module.exports = {
   findPendingForReview,
+  findPendingForBooking,
+  hasPendingPaymentForBooking,
+  hasActivePaymentForBooking,
+  createPendingGatewayPayment,
+  updateGatewayReference,
+  attachProof,
+  findGatewayByReference,
+  markGatewayRejected,
+  findOutstandingBookings,
   findBookingId,
   findForUpdate,
+  findById,
+  findByBooking,
+  insertVerifiedByAdmin,
   markVerified,
   markRejected,
   markReceiptSent,
