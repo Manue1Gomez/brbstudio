@@ -195,6 +195,11 @@ async function update(connection, id, { status, eventDate, startTime, endTime, e
   );
 }
 
+async function remove(id, executor = pool) {
+  const [result] = await executor.query('DELETE FROM booking WHERE booking_id = ?', [id]);
+  return result.affectedRows > 0;
+}
+
 module.exports = {
   findPage,
   countFiltered,
@@ -204,5 +209,6 @@ module.exports = {
   lockById,
   findPendingConflicts,
   setStatus,
-  update
+  update,
+  remove
 };

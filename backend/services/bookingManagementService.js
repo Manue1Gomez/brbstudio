@@ -380,11 +380,26 @@ async function getAcceptanceConflicts(rawId) {
   return { conflicts };
 }
 
+async function deleteBooking(rawId) {
+  const id = parseId(rawId);
+
+  const removed = await withTransaction(async (connection) => {
+    const booking = await bookingManagementModel.lockById(connection, id);
+    if (!booking) return false;
+
+    await voucherRedemptionService.releaseForBooking(connection, booking, { force: true });
+    return bookingManagementModel.remove(id, connection);
+  });
+
+  if (!removed) throw new AppError('Booking not found.', 404);
+}
+
 
 module.exports = {
   listBookings,
   getBookingDetails,
   getAcceptanceConflicts,
-  updateBooking
+  updateBooking,
+  deleteBooking
 };
 

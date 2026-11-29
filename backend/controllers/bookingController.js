@@ -33,4 +33,13 @@ async function update(req, res, next) {
   }
 }
 
-module.exports = { list, details, acceptanceConflicts, update };
+async function remove(req, res, next) {
+  try {
+    await bookingService.deleteBooking(req.params.id);
+    res.status(204).end();
+  } catch (error) {
+    sendError(error, res, next);
+  }
+}
+
+module.exports = { list, details, acceptanceConflicts, update, remove };
