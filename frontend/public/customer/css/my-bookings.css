@@ -789,7 +789,6 @@
   border-color: #e8a3a1;
 }
 
-//Payment history list
 .payment-history {
   grid-column: 1 / -1;
   margin-top: 0.5rem;

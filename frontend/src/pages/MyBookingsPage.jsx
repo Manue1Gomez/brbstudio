@@ -749,7 +749,7 @@ export default function MyBookingsPage() {
                       )}
                     </section>
                   )}
-
+                    //Allow customer to view payment history if there are any payments made for the booking
                   {detail.payments?.length > 0 && (
                     <section className="payment-history">
                       <h3 className="payment-history__title">Payment History</h3>
