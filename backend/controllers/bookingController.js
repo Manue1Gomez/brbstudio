@@ -9,4 +9,12 @@ async function list(req, res, next) {
   }
 }
 
-module.exports = { list };
+async function details(req, res, next) {
+  try {
+    res.json(await bookingService.getBookingDetails(req.params.id));
+  } catch (error) {
+    sendError(error, res, next);
+  }
+}
+
+module.exports = { list, details };
