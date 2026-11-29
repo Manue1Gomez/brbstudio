@@ -57,7 +57,7 @@ async function applyVoucher(req, res, next) {
     sendError(error, res, next);
   }
 }
-
+// check reschedule availability
 async function getRescheduleAvailability(req, res, next) {
   try {
     const result = await customerDashboardService.getRescheduleAvailability(

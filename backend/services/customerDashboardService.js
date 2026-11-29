@@ -551,6 +551,7 @@ async function applyVoucher(customerId, rawBookingId, rawCode) {
   });
 }
 
+//request reschedule and select new date and time for booking
 async function requestReschedule(customerId, rawBookingId, body) {
   const bookingId = parseBookingId(rawBookingId);
   const newDate = String(body?.newDate ?? '').trim();
