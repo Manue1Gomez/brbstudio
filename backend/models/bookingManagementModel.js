@@ -156,10 +156,53 @@ async function findServices(id) {
   return rows;
 }
 
+async function lockById(connection, id) {
+  const [[row]] = await connection.query(`SELECT ${BOOKING_FIELDS} FROM booking b WHERE b.booking_id = ? FOR UPDATE`, [id]);
+  return row || null;
+}
+
+async function findPendingConflicts(executor, { bookingId, date, startTime, endTime, forUpdate = false }) {
+  const [rows] = await executor.query(
+    `SELECT b.booking_id AS id,
+            ${REFERENCE} AS reference,
+            ${CLIENT_NAME} AS customerName,
+            DATE_FORMAT(b.event_date, '%Y-%m-%d') AS eventDate,
+            TIME_FORMAT(b.start_time, '%H:%i') AS startTime,
+            TIME_FORMAT(b.end_time, '%H:%i') AS endTime
+       FROM booking b
+       JOIN customer c ON c.customer_id = b.customer_id
+      WHERE b.event_date = ?
+        AND b.booking_id <> ?
+        AND b.status = 'Pending'
+        AND b.start_time < ?
+        AND b.end_time > ?
+      ORDER BY b.start_time, b.booking_id${forUpdate ? ' FOR UPDATE' : ''}`,
+    [date, bookingId, `${endTime}:00`, `${startTime}:00`]
+  );
+  return rows;
+}
+
+async function setStatus(connection, id, status) {
+  await connection.query('UPDATE booking SET status = ? WHERE booking_id = ?', [status, id]);
+}
+
+async function update(connection, id, { status, eventDate, startTime, endTime, eventAddress }) {
+  await connection.query(
+    `UPDATE booking
+        SET status = ?, event_date = ?, start_time = ?, end_time = ?, event_address = ?
+      WHERE booking_id = ?`,
+    [status, eventDate, `${startTime}:00`, `${endTime}:00`, eventAddress, id]
+  );
+}
+
 module.exports = {
   findPage,
   countFiltered,
   countByStatus,
   findDetails,
   findServices,
+  lockById,
+  findPendingConflicts,
+  setStatus,
+  update
 };
