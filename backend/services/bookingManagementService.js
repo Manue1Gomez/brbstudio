@@ -12,11 +12,17 @@ const { splitServices } = require('../models/bookingSql');
 const { toCents, fromCents } = require('./money');
 const { describePayment } = require('./paymentRules');
 const { formatMinutes, formatTimeRange, isValidIsoDate, timeTextToMinutes, todayIso } = require('./timeHelper');
+const availabilityService = require('./availabilityService');
 const { getScheduleDetails, canAdminEditSchedule } = require('./serviceScheduleRules');
+const voucherRedemptionService = require('./voucherRedemptionService');
+const customerNotificationEmailService = require('./customerNotificationEmailService');
+const workshopEmailService = require('./workshopEmailService');
 
 const DEFAULT_PAGE_SIZE = 10;
 const MAX_PAGE_SIZE = 50;
 const MAX_SEARCH_LENGTH = 100;
+const MAX_ADDRESS_LENGTH = 255;
+const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
 const ALL_STATUSES = Object.values(BOOKING_STATUS);
 
 const asText = (value) => String(value ?? '').trim();
@@ -173,7 +179,212 @@ async function getBookingDetails(rawId) {
   };
 }
 
+function readUpdateInput(body, booking) {
+  const address = body.eventAddress === undefined ? booking.eventAddress : asText(body.eventAddress);
+
+  return {
+    status: asText(body.status ?? booking.status),
+    eventDate: asText(body.eventDate ?? booking.eventDate),
+    startTime: asText(body.startTime ?? booking.startTime),
+    eventAddress: address || null,
+  };
+}
+
+function validateUpdateInput(input) {
+  const errors = {};
+
+  if (!ALL_STATUSES.includes(input.status)) errors.status = 'Choose a valid status.';
+  if (!isValidIsoDate(input.eventDate)) errors.eventDate = 'Enter a valid event date.';
+  if (!TIME_PATTERN.test(input.startTime)) errors.startTime = 'Enter a valid start time.';
+  if (input.eventAddress && input.eventAddress.length > MAX_ADDRESS_LENGTH) {
+    errors.eventAddress = `Address must be ${MAX_ADDRESS_LENGTH} characters or fewer.`;
+  }
+
+  if (Object.keys(errors).length > 0) {
+    throw new AppError('Please fix the highlighted fields.', 400, errors);
+  }
+}
+
+function assertTransitionAllowed(booking, nextStatus, today) {
+  if (allowedStatusesFor(booking, today).includes(nextStatus)) return;
+
+  let message = `A ${booking.status} booking can't be changed to ${nextStatus}.`;
+
+  if (STATUS_TRANSITIONS[booking.status].includes(nextStatus)) {
+    if (nextStatus === BOOKING_STATUS.COMPLETED) message = "This event hasn't happened yet, so it can't be marked as completed.";
+    else message = 'Payments were already received for this booking, so its status can no longer be moved back or rejected.';
+  } else if (nextStatus === BOOKING_STATUS.CONFIRMED && booking.status === BOOKING_STATUS.TO_PAY) {
+    message = 'A booking becomes Confirmed automatically once the 50% downpayment is verified on the Payments page.';
+  }
+
+  throw new AppError(message, 409, { status: message });
+}
+
+async function updateBooking(rawId, body = {}) {
+  const id = parseId(rawId);
+  const today = todayIso();
+  let workshopReschedule = null;
+  const bookingDecisions = [];
+
+  await withTransaction(async (connection) => {
+    const booking = await bookingManagementModel.lockById(connection, id);
+    if (!booking) throw new AppError('Booking not found.', 404);
+
+    const input = readUpdateInput(body, booking);
+    const services = await bookingManagementModel.findBookingServices(connection, id);
+    const { isWorkshop } = getScheduleDetails(services);
+    validateUpdateInput(input);
+
+    const statusChanged = input.status !== booking.status;
+    const acceptingPendingBooking =
+      statusChanged &&
+      booking.status === BOOKING_STATUS.PENDING &&
+      input.status === BOOKING_STATUS.TO_PAY;
+    const scheduleChanged =
+      input.eventDate !== booking.eventDate ||
+      input.startTime !== booking.startTime;
+
+    if (statusChanged) {
+      assertTransitionAllowed(booking, input.status, today);
+      if (input.status === BOOKING_STATUS.REJECTED) {
+        await voucherRedemptionService.releaseForBooking(connection, booking, { force: true });
+      }
+    }
+
+    if (scheduleChanged) {
+      if (!canAdminEditSchedule(booking.status, services)) {
+        const message = ONGOING_STATUSES.includes(booking.status)
+          ? 'Only Modeling Workshop schedules can be edited from the admin Bookings page.'
+          : "Completed or rejected bookings can't be rescheduled.";
+        throw new AppError(message, 409, { eventDate: message });
+      }
+      if (input.eventDate < today) {
+        const message = 'Choose today or a later date.';
+        throw new AppError(message, 400, { eventDate: message });
+      }
+    }
+
+    const needsAvailabilityCheck =
+      (scheduleChanged && ONGOING_STATUSES.includes(input.status)) ||
+      (statusChanged && input.status === BOOKING_STATUS.TO_PAY);
+
+    if (needsAvailabilityCheck) {
+      if (isWorkshop && body.startTime !== undefined && body.startTime !== booking.startTime) {
+        throw new AppError('Modeling Workshop is a full-day booking and does not have a time selection.', 400, {
+          startTime: 'Modeling Workshop is a full-day booking.',
+        });
+      }
+
+      const schedule = await availabilityService.resolveSchedule(connection, {
+        date: input.eventDate,
+        serviceIds: services.map((service) => service.id),
+        services,
+        startTime: isWorkshop ? undefined : input.startTime,
+        bookingId: id,
+      });
+      input.startTime = schedule.startTime;
+      input.endTime = schedule.endTime;
+
+      if (acceptingPendingBooking) {
+        const conflicts = await bookingManagementModel.findPendingConflicts(connection, {
+          bookingId: id,
+          date: input.eventDate,
+          startTime: input.startTime,
+          endTime: input.endTime,
+          forUpdate: true,
+        });
+        const actualIds = conflicts.map((conflict) => Number(conflict.id)).sort((left, right) => left - right);
+        const confirmedIds = readPendingConflictIds(body.pendingConflictIds);
+        if (
+          actualIds.length !== confirmedIds.length ||
+          actualIds.some((conflictId, index) => conflictId !== confirmedIds[index])
+        ) {
+          throw new AppError(
+            'Pending booking conflicts changed. Review the updated conflict list before accepting.',
+            409,
+            { conflicts }
+          );
+        }
+
+        for (const conflict of conflicts) {
+          const conflictingBooking = await bookingManagementModel.lockById(connection, conflict.id);
+          if (!conflictingBooking || conflictingBooking.status !== BOOKING_STATUS.PENDING) {
+            throw new AppError(
+              'Pending booking conflicts changed. Review the updated conflict list before accepting.',
+              409,
+              {
+                conflicts: await bookingManagementModel.findPendingConflicts(connection, {
+                  bookingId: id,
+                  date: input.eventDate,
+                  startTime: input.startTime,
+                  endTime: input.endTime,
+                  forUpdate: true,
+                }),
+              }
+            );
+          }
+          await voucherRedemptionService.releaseForBooking(connection, conflictingBooking, { force: true });
+          await bookingManagementModel.setStatus(connection, conflict.id, BOOKING_STATUS.REJECTED);
+          bookingDecisions.push({
+            bookingId: conflict.id,
+            status: BOOKING_STATUS.REJECTED,
+            reason: 'schedule_conflict',
+          });
+        }
+      }
+    } else {
+      input.endTime = booking.endTime;
+      input.startTime = booking.startTime;
+    }
+
+    await bookingManagementModel.update(connection, id, input);
+
+    if (
+      statusChanged &&
+      booking.status === BOOKING_STATUS.PENDING &&
+      [BOOKING_STATUS.TO_PAY, BOOKING_STATUS.REJECTED].includes(input.status)
+    ) {
+      bookingDecisions.push({ bookingId: id, status: input.status });
+    }
+
+    if (scheduleChanged && isWorkshop) {
+      workshopReschedule = { bookingId: id, oldEventDate: booking.eventDate };
+    }
+  });
+
+  for (const decision of bookingDecisions) {
+    await customerNotificationEmailService.sendBookingDecisionEmail(decision);
+  }
+
+  if (workshopReschedule) {
+    await workshopEmailService.sendWorkshopRescheduleEmail(workshopReschedule);
+  }
+
+  return getBookingDetails(id);
+}
+
+async function getAcceptanceConflicts(rawId) {
+  const id = parseId(rawId);
+  const booking = await bookingManagementModel.findDetails(id);
+  if (!booking) throw new AppError('Booking not found.', 404);
+  if (booking.status !== BOOKING_STATUS.PENDING) {
+    throw new AppError('Only Pending bookings can be accepted.', 409);
+  }
+
+  const conflicts = await bookingManagementModel.findPendingConflicts(pool, {
+    bookingId: id,
+    date: booking.eventDate,
+    startTime: booking.startTime,
+    endTime: booking.endTime,
+  });
+  return { conflicts };
+}
+
+
 module.exports = {
   listBookings,
-  getBookingDetails
+  getBookingDetails,
+  getAcceptanceConflicts,
+  updateBooking
 };
+
