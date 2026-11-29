@@ -38,6 +38,22 @@ function parsePositiveInteger(value, fallback) {
   return Number.isInteger(number) && number > 0 ? number : fallback;
 }
 
+function readPendingConflictIds(value) {
+  if (value === undefined) return [];
+  if (!Array.isArray(value)) {
+    throw new AppError('The confirmed conflict list is invalid.', 400);
+  }
+
+  const ids = value.map(Number);
+  if (
+    ids.some((id) => !Number.isInteger(id) || id < 1)
+    || new Set(ids).size !== ids.length
+  ) {
+    throw new AppError('The confirmed conflict list is invalid.', 400);
+  }
+  return ids.sort((left, right) => left - right);
+}
+
 function readListQuery(query) {
   const status = asText(query.status);
   const date = asText(query.date);
@@ -380,6 +396,24 @@ async function getAcceptanceConflicts(rawId) {
   return { conflicts };
 }
 
+async function getBookingAvailability(rawId, rawDate) {
+  const id = parseId(rawId);
+  const booking = await bookingManagementModel.findDetails(id);
+  if (!booking) throw new AppError('Booking not found.', 404);
+  if (!ONGOING_STATUSES.includes(booking.status)) {
+    throw new AppError('Only ongoing bookings can be rescheduled.', 409);
+  }
+  const services = await bookingManagementModel.findBookingServices(pool, id);
+
+  return availabilityService.getAvailability({
+    date: asText(rawDate),
+    serviceIds: services.map((service) => service.id),
+    executor: pool,
+    excludeBookingId: id,
+    services,
+  });
+}
+
 async function deleteBooking(rawId) {
   const id = parseId(rawId);
 
@@ -394,12 +428,40 @@ async function deleteBooking(rawId) {
   if (!removed) throw new AppError('Booking not found.', 404);
 }
 
+async function autoCompleteBookings() {
+  const today = todayIso();
+
+  const [rows] = await withTransaction(async (connection) => {
+    const [eligible] = await connection.query(
+      `SELECT booking_id FROM booking
+        WHERE status = 'Confirmed'
+          AND event_date < ?
+          AND amount_paid >= total_amount
+          AND total_amount > 0
+        FOR UPDATE`,
+      [today]
+    );
+
+    if (eligible.length > 0) {
+      const ids = eligible.map((row) => row.booking_id);
+      await connection.query(
+        `UPDATE booking SET status = 'Completed' WHERE booking_id IN (?)`,
+        [ids]
+      );
+    }
+
+    return [eligible];
+  });
+
+  return { completed: rows.length };
+}
 
 module.exports = {
   listBookings,
   getBookingDetails,
   getAcceptanceConflicts,
+  getBookingAvailability,
   updateBooking,
-  deleteBooking
+  deleteBooking,
+  autoCompleteBookings,
 };
-

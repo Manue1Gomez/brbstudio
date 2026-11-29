@@ -23,6 +23,7 @@ const adminBookingRoutes = require('./routes/adminBookingRoutes');
 const adminReportRoutes = require('./routes/adminReportRoutes');
 const adminVoucherRoutes = require('./routes/adminVoucherRoutes');
 const adminRescheduleRoutes = require('./routes/adminRescheduleRoutes');
+const contractRoutes = require('./routes/contractRoutes');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -66,6 +67,7 @@ app.get('/customer/html/:page', (req, res, next) => {
 app.use('/api/auth', authRoutes);
 app.use('/api/services', serviceRoutes);
 app.use('/api/calendar', calendarRoutes);
+app.use('/api/contract', contractRoutes);
 app.use('/api/admin', requireAdmin);
 app.use('/api/admin/dashboard', dashboardRoutes);
 app.use('/api/admin/services', adminServiceRoutes);
