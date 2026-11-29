@@ -9,6 +9,13 @@ const receiptEmailService = require('./receiptEmailService');
 const { toCents, fromCents, parseAmountToCents } = require('./money');
 const { requiredDownpaymentCents, statusAfterPayment } = require('./paymentRules');
 const { formatTimeRange, timeTextToMinutes, todayIso } = require('./timeHelper');
+const voucherRedemptionService = require('./voucherRedemptionService');
+
+const MIN_REASON_LENGTH = 5;
+const MAX_REASON_LENGTH = 255;
+
+const peso = (cents) =>
+  `\u20B1${(cents / 100).toLocaleString('en-PH', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
 
 function parseId(value) {
   const id = Number(value);
@@ -157,8 +164,38 @@ async function verifyPayment(rawId) {
   };
 }
 
+async function rejectPayment(rawId, rawReason) {
+  const id = parseId(rawId);
+  const reason = String(rawReason ?? '').trim();
+
+  if (reason.length < MIN_REASON_LENGTH || reason.length > MAX_REASON_LENGTH) {
+    const message = `Write a reason of ${MIN_REASON_LENGTH} to ${MAX_REASON_LENGTH} characters. The customer will see it.`;
+    throw new AppError(message, 400, { reason: message });
+  }
+
+  await withTransaction(async (connection) => {
+    const bookingId = await paymentModel.findBookingId(connection, id);
+    if (!bookingId) throw new AppError('Payment not found.', 404);
+
+    const booking = await bookingManagementModel.lockById(connection, bookingId);
+    const payment = await paymentModel.findForUpdate(connection, id);
+
+    if (payment.status !== 'Pending') {
+      throw new AppError(`This payment was already ${payment.status.toLowerCase()}.`, 409);
+    }
+
+    await paymentModel.markRejected(connection, id, reason);
+    await voucherRedemptionService.releaseIfNoActivePayment(connection, booking);
+  });
+
+  return { id, status: 'Rejected' };
+}
+
+
+
 module.exports = {
   getOverview,
   verifyPayment,
+  rejectPayment,
   sendReceipt,
 };

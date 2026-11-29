@@ -5,5 +5,6 @@ const router = express.Router();
 
 router.get('/overview', paymentController.getOverview);
 router.post('/:id/verify', paymentController.verify);
+router.post('/:id/reject', paymentController.reject);
 
 module.exports = router;
