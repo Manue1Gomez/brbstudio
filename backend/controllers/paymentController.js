@@ -25,4 +25,12 @@ async function reject(req, res, next) {
   }
 }
 
-module.exports = { getOverview, verify, reject };
+async function record(req, res, next) {
+  try {
+    res.status(201).json(await paymentService.recordPayment(req.body));
+  } catch (error) {
+    sendError(error, res, next);
+  }
+}
+
+module.exports = { getOverview, verify, reject, record };
