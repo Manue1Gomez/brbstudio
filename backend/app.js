@@ -25,6 +25,8 @@ const adminBookingRoutes = require('./routes/adminBookingRoutes');
 const adminReportRoutes = require('./routes/adminReportRoutes');
 const adminVoucherRoutes = require('./routes/adminVoucherRoutes');
 const adminRescheduleRoutes = require('./routes/adminRescheduleRoutes');
+const customerBookingRoutes = require('./routes/customerBookingRoutes');
+const customerDashboardRoutes = require('./routes/customerDashboardRoutes');
 const contractRoutes = require('./routes/contractRoutes');
 
 const app = express();
@@ -69,6 +71,8 @@ app.get('/customer/html/:page', (req, res, next) => {
 app.use('/api/auth', authRoutes);
 app.use('/api/services', serviceRoutes);
 app.use('/api/calendar', calendarRoutes);
+app.use('/api/bookings', customerBookingRoutes);
+app.use('/api/customer', customerDashboardRoutes);
 app.use('/api/contract', contractRoutes);
 app.use('/api/admin', requireAdmin);
 app.use('/api/admin/dashboard', dashboardRoutes);
