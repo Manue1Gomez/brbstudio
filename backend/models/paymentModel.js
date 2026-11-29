@@ -59,6 +59,27 @@ async function findPendingForReview() {
   return rows;
 }
 
+async function findBookingId(connection, id) {
+  const [[row]] = await connection.query('SELECT booking_id AS bookingId FROM payment WHERE payment_id = ?', [id]);
+  return row ? row.bookingId : null;
+}
+
+async function findForUpdate(connection, id) {
+  const [[row]] = await connection.query(
+    `SELECT ${PAYMENT_FIELDS} FROM payment p WHERE p.payment_id = ? FOR UPDATE`,
+    [id]
+  );
+  return row || null;
+}
+
+async function markVerified(connection, id) {
+  await connection.query("UPDATE payment SET status = 'Verified', reviewed_at = NOW() WHERE payment_id = ?", [id]);
+}
+
+async function markReceiptSent(id) {
+  await pool.query('UPDATE payment SET receipt_sent_at = NOW() WHERE payment_id = ?', [id]);
+}
+
 async function verifySchema() {
   const { problems } = await findMissingColumnProblems('payment', REQUIRED_COLUMNS);
 
@@ -68,5 +89,9 @@ async function verifySchema() {
 
 module.exports = {
   findPendingForReview,
+  findBookingId,
+  findForUpdate,
+  markVerified,
+  markReceiptSent,
   verifySchema,
 };

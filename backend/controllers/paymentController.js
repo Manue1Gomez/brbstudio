@@ -9,4 +9,12 @@ async function getOverview(req, res, next) {
   }
 }
 
-module.exports = { getOverview };
+async function verify(req, res, next) {
+  try {
+    res.json(await paymentService.verifyPayment(req.params.id));
+  } catch (error) {
+    sendError(error, res, next);
+  }
+}
+
+module.exports = { getOverview, verify };
