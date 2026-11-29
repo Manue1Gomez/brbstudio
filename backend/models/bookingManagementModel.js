@@ -11,6 +11,18 @@ const {
 
 const quoteList = (values) => values.map((value) => `'${value}'`).join(', ');
 
+const BOOKING_FIELDS = `b.booking_id AS id,
+                        b.customer_id AS customerId,
+                        DATE_FORMAT(b.event_date, '%Y-%m-%d') AS eventDate,
+                        TIME_FORMAT(b.start_time, '%H:%i') AS startTime,
+                        TIME_FORMAT(b.end_time, '%H:%i') AS endTime,
+                        b.event_address AS eventAddress,
+                        b.total_amount AS totalAmount,
+                        b.amount_paid AS amountPaid,
+                        b.voucher_code AS voucherCode,
+                        b.voucher_consumed AS voucherConsumed,
+                        b.status AS status`;
+
 function escapeLike(text) {
   return text.replace(/[\\%_]/g, (character) => `\\${character}`);
 }
@@ -110,8 +122,44 @@ async function countByStatus(filters) {
   return rows;
 }
 
+async function findDetails(id) {
+  const [[row]] = await pool.query(
+    `SELECT ${BOOKING_FIELDS},
+            ${REFERENCE} AS reference,
+            ${CLIENT_NAME} AS customerName,
+            c.email AS customerEmail,
+            c.contact_num AS customerContact,
+            b.voucher_code AS voucherCode,
+            b.subtotal AS subtotal,
+            b.discount_amount AS discountAmount,
+            DATE_FORMAT(b.created_at, '%Y-%m-%d %H:%i:%s') AS createdAt
+       FROM booking b
+       JOIN customer c ON c.customer_id = b.customer_id
+      WHERE b.booking_id = ?`,
+    [id]
+  );
+  return row || null;
+}
+
+async function findServices(id) {
+  const [rows] = await pool.query(
+    `SELECT s.service_id AS id,
+            s.service_name AS name,
+            bs.price AS price,
+            s.duration_hours AS durationHours
+       FROM booking_service bs
+       JOIN service s ON s.service_id = bs.service_id
+      WHERE bs.booking_id = ?
+      ORDER BY s.service_id`,
+    [id]
+  );
+  return rows;
+}
+
 module.exports = {
   findPage,
   countFiltered,
-  countByStatus
+  countByStatus,
+  findDetails,
+  findServices,
 };
