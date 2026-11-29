@@ -12,8 +12,6 @@
   color: var(--color-muted);
 }
 
-/* ── Status tabs ─────────────────────────────────────────────────────── */
-
 .status-tabs {
   display: flex;
   flex-wrap: wrap;
@@ -44,8 +42,6 @@
   background: var(--color-brand);
   border-color: var(--color-brand);
 }
-
-/* ── Booking cards grid ──────────────────────────────────────────────── */
 
 .booking-cards {
   display: grid;
@@ -201,8 +197,6 @@
   opacity: 0.55;
 }
 
-/* ── Detail modal ────────────────────────────────────────────────────── */
-
 .modal-overlay {
   position: fixed;
   inset: 0;
@@ -256,8 +250,6 @@
   overflow-y: auto;
   overscroll-behavior: contain;
 }
-
-/* ── Detail view inside modal ──────────────────────────────────────── */
 
 .detail {
   display: grid;
@@ -652,8 +644,6 @@
   font-size: 0.875rem;
 }
 
-/* ── Voucher ────────────────────────────────────────────────────────── */
-
 .detail__voucher {
   display: flex;
   gap: 0.5rem;
@@ -694,8 +684,6 @@
   opacity: 0.65;
   cursor: not-allowed;
 }
-
-/* ── Reschedule calendar area ───────────────────────────────────────── */
 
 .detail__reschedule {
   grid-column: 1 / -1;
@@ -777,8 +765,6 @@
   margin-top: 1.5rem;
 }
 
-/* ── Reschedule request notice ──────────────────────────────────────── */
-
 .detail__reschedule-notice {
   grid-column: 1 / -1;
   padding: 0.7rem 0.9rem;
@@ -803,91 +789,7 @@
   border-color: #e8a3a1;
 }
 
-/* ── Payment history list ───────────────────────────────────────────── */
-
 .payment-history {
   grid-column: 1 / -1;
   margin-top: 0.5rem;
-}
-
-.payment-history__title {
-  margin-bottom: 0.6rem;
-  font-size: 0.875rem;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--color-muted);
-}
-
-.payment-history__list {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-}
-
-.payment-history__item {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0.5rem 0.75rem;
-  font-size: 0.875rem;
-  background: #f9f9fb;
-  border-radius: var(--radius-sm);
-  border: 1px solid #ebebef;
-}
-
-.payment-history__item-left {
-  display: flex;
-  flex-direction: column;
-  gap: 0.1rem;
-}
-
-.payment-history__type {
-  font-weight: 700;
-}
-
-.payment-history__meta {
-  color: var(--color-muted);
-}
-
-.payment-history__status {
-  font-size: 0.8125rem;
-  font-weight: 700;
-  color: #1a7a3c;
-}
-
-.payment-history__status--pending {
-  color: #c47a04;
-}
-
-.payment-history__status--rejected {
-  color: var(--color-brand-dark);
-}
-
-.detail__modal-actions {
-  grid-column: 1 / -1;
-  display: flex;
-  gap: 0.75rem;
-  justify-content: flex-end;
-  padding-top: 1rem;
-  border-top: 1px solid #ebebef;
-  margin-top: 0.5rem;
-}
-
-/* ── Responsive ────────────────────────────────────────────────────── */
-
-@media (max-width: 56rem) {
-  .booking-cards {
-    grid-template-columns: 1fr;
-  }
-}
-
-@media (max-width: 44rem) {
-  .detail {
-    grid-template-columns: 1fr;
-  }
-
-  .detail__reschedule {
-    grid-template-columns: 1fr;
-  }
 }
