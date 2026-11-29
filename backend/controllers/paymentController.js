@@ -17,4 +17,12 @@ async function verify(req, res, next) {
   }
 }
 
-module.exports = { getOverview, verify };
+async function reject(req, res, next) {
+  try {
+    res.json(await paymentService.rejectPayment(req.params.id, req.body?.reason));
+  } catch (error) {
+    sendError(error, res, next);
+  }
+}
+
+module.exports = { getOverview, verify, reject };

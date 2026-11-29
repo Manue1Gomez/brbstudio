@@ -76,6 +76,13 @@ async function markVerified(connection, id) {
   await connection.query("UPDATE payment SET status = 'Verified', reviewed_at = NOW() WHERE payment_id = ?", [id]);
 }
 
+async function markRejected(connection, id, reason) {
+  await connection.query(
+    "UPDATE payment SET status = 'Rejected', reject_reason = ?, reviewed_at = NOW() WHERE payment_id = ?",
+    [reason, id]
+  );
+}
+
 async function markReceiptSent(id) {
   await pool.query('UPDATE payment SET receipt_sent_at = NOW() WHERE payment_id = ?', [id]);
 }
@@ -92,6 +99,7 @@ module.exports = {
   findBookingId,
   findForUpdate,
   markVerified,
+  markRejected,
   markReceiptSent,
   verifySchema,
 };
