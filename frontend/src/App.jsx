@@ -8,6 +8,7 @@ import ContractPage from './pages/ContractPage.jsx';
 import ProfilePage from './pages/ProfilePage.jsx';
 import SettingsPage from './pages/SettingsPage.jsx';
 import AdminDashboardPage from './pages/AdminDashboardPage.jsx';
+import AdminPaymentsPage from './pages/AdminPaymentsPage.jsx';
 import AdminBookingsPage from './pages/AdminBookingsPage.jsx';
 import AdminReschedulePage from './pages/AdminReschedulePage.jsx';
 import AdminCalendarPage from './pages/AdminCalendarPage.jsx';
@@ -42,6 +43,7 @@ export default function App() {
         <Route path="/customer/html/profile.html" element={<ProfilePage />} />
         <Route path="/customer/html/settings.html" element={<SettingsPage />} />
         <Route path="/admin/html/dashboard.html" element={<AdminDashboardPage />} />
+        <Route path="/admin/html/payments.html" element={<AdminPaymentsPage />} />
         <Route path="/admin/html/bookings.html" element={<AdminBookingsPage />} />
         <Route path="/admin/html/reschedule-requests.html" element={<AdminReschedulePage />} />
         <Route path="/admin/html/calendar.html" element={<AdminCalendarPage />} />

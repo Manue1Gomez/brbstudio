@@ -9,6 +9,7 @@ const customerModel = require('./models/customerModel');
 const serviceModel = require('./models/serviceModel');
 const bookingModel = require('./models/bookingModel');
 const blockedDateModel = require('./models/blockedDateModel');
+const paymentModel = require('./models/paymentModel');
 const voucherModel = require('./models/voucherModel');
 const adminModel = require('./models/adminModel');
 const rescheduleModel = require('./models/rescheduleModel');
@@ -19,6 +20,7 @@ const serviceRoutes = require('./routes/serviceRoutes');
 const adminServiceRoutes = require('./routes/adminServiceRoutes');
 const calendarRoutes = require('./routes/calendarRoutes');
 const adminCalendarRoutes = require('./routes/adminCalendarRoutes');
+const adminPaymentRoutes = require('./routes/adminPaymentRoutes');
 const adminBookingRoutes = require('./routes/adminBookingRoutes');
 const adminReportRoutes = require('./routes/adminReportRoutes');
 const adminVoucherRoutes = require('./routes/adminVoucherRoutes');
@@ -72,6 +74,7 @@ app.use('/api/admin', requireAdmin);
 app.use('/api/admin/dashboard', dashboardRoutes);
 app.use('/api/admin/services', adminServiceRoutes);
 app.use('/api/admin/calendar', adminCalendarRoutes);
+app.use('/api/admin/payments', adminPaymentRoutes);
 app.use('/api/admin/bookings', adminBookingRoutes);
 app.use('/api/admin/reports', adminReportRoutes);
 app.use('/api/admin/vouchers', adminVoucherRoutes);
@@ -103,6 +106,7 @@ app.listen(PORT, async () => {
       ...(await serviceModel.verifySchema()),
       ...(await bookingModel.verifySchema()),
       ...(await blockedDateModel.verifySchema()),
+      ...(await paymentModel.verifySchema()),
       ...(await voucherModel.verifySchema()),
       ...(await rescheduleModel.verifySchema()),
     ];
